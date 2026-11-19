@@ -16,5 +16,20 @@ namespace MmmSdk.Core.Components.Notifications;
 /// ×・Alt+F4・同じ送り元の次の通知への入れ替えでは呼ばない
 /// 無ければ null
 /// </param>
-/// <remarks>通知の送り元 (機能)ごとに 1 つで、見出しと項目の並びを持つ。</remarks>
-public sealed record NotificationSection(string SourceKey, int Order, string Title, IReadOnlyList<NotificationItem> Items, Action? OnClicked = null);
+/// <param name="OnClosed">
+/// 節が窓から無くなったときに呼ぶ処理
+/// クリック・×・Alt+F4 で呼ぶ
+/// 同じ送り元の次の通知への入れ替えでは呼ばない
+/// 無ければ null
+/// </param>
+/// <remarks>
+/// <para>
+/// 通知の送り元 (機能)ごとに 1 つで、見出しと項目の並びを持つ。
+/// </para>
+/// <para>
+/// 送り元が前の通知の内容を持ち越して次の節に足すときは <paramref name="OnClosed"/> で持ち越しを捨てる。
+/// 捨てないと、×で閉じたあとの次の通知に、前の内容が復活する。
+/// クリックでは <paramref name="OnClicked"/> のあとに呼ぶ。
+/// </para>
+/// </remarks>
+public sealed record NotificationSection(string SourceKey, int Order, string Title, IReadOnlyList<NotificationItem> Items, Action? OnClicked = null, Action? OnClosed = null);

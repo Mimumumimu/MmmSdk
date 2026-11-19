@@ -60,7 +60,12 @@ public sealed class NotificationDialogService(Func<NotificationWindow> createWin
             if (ReferenceEquals(_window, window))
             {
                 _window = null;
+                var closed = _sections.Values.ToList();
                 _sections.Clear();
+                foreach (var section in closed)
+                {
+                    section.OnClosed?.Invoke();
+                }
             }
         };
         _window = window;
@@ -91,6 +96,7 @@ public sealed class NotificationDialogService(Func<NotificationWindow> createWin
             _window?.Present(Ordered(), blink: false);
         }
         section.OnClicked?.Invoke();
+        section.OnClosed?.Invoke();
     }
 
     /// <summary>出している節を並びの値の順に並べる</summary>
