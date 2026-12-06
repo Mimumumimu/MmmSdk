@@ -218,16 +218,19 @@ public sealed class PageDetacher
         WindowBoundsKeeper.Attach(window, _positions, key, pageSizeDip.Width, pageSizeDip.Height + TitleBarDip);
 
         var appWindow = window.AppWindow;
-        var size = saved is { Width: > 0, Height: > 0 } ? new SizeInt32(saved.Width, saved.Height) : appWindow.Size;
         var scale = window.GetDpiScale();
+        var sizeDip = saved is { Width: > 0, Height: > 0 } ? saved.SizeDip(scale) : (Width: appWindow.Size.Width / scale, Height: appWindow.Size.Height / scale);
+        var size = new SizeInt32((int)Math.Round(sizeDip.Width * scale), (int)Math.Round(sizeDip.Height * scale));
         var position = at is { } point
             ? new PointInt32(point.X - size.Width / 2, point.Y - (int)Math.Round(TitleBarDip / 2 * scale))
             : new PointInt32(main.Position.X + (int)Math.Round(CascadeOffsetDip * scale), main.Position.Y + (int)Math.Round(CascadeOffsetDip * scale));
 
         var workArea = DisplayArea.GetFromRect(new RectInt32(position.X, position.Y, size.Width, size.Height), DisplayAreaFallback.Nearest).WorkArea;
         // 位置を先に移してから大きさを指定する (モニターの倍率が違うと、移した時点で大きさが変わるため)
+        // 大きさは、移した先の倍率で論理サイズから求める
         appWindow.Move(WindowPlacement.ClampToWorkArea(position, size, workArea));
-        appWindow.Resize(size);
+        var placedScale = window.GetDpiScale();
+        appWindow.Resize(new SizeInt32((int)Math.Round(sizeDip.Width * placedScale), (int)Math.Round(sizeDip.Height * placedScale)));
     }
 
     /// <summary>機能をオフにするとき、外したウィンドウを閉じる</summary>

@@ -13,7 +13,10 @@ namespace MmmSdk.WinUI.Components.Windowing;
 /// 作ったときに保存した位置と大きさを復元する。
 /// 保存が無いか、今のモニター構成で十分に見えない (画面外になる)ときは、既定の大きさにする。
 /// そのときの位置は指定した初期位置にする。
-/// 大きさは論理サイズで DPI に合わせ、初期位置は <see cref="DefaultWindowPlacement"/> で、既定は Windows に任せる。
+/// 大きさは 100% を基準にした論理サイズ (DIP)で覚え、置くモニターの倍率に合わせる。
+/// モニターを移って倍率が変わったときも、論理サイズを保つように大きさを直す。
+/// Windows に任せると、倍率の比で大きさが変わり、縦横の比が崩れることがあるため。
+/// 初期位置は <see cref="DefaultWindowPlacement"/> で、既定は Windows に任せる。
 /// 位置・大きさが変わったら、動かし終わるのを待ってから (<see cref="SaveDelay"/>)保存する。
 /// 最小化・最大化・非表示の間は保存しない。
 /// 最小化の座標や、最大化の大きさを、復元の対象にしないため。
@@ -23,6 +26,10 @@ namespace MmmSdk.WinUI.Components.Windowing;
 /// </remarks>
 public sealed class WindowBoundsKeeper
 {
+    /// <summary>基準の DPI</summary>
+    /// <remarks>100% の値</remarks>
+    private const double BaseDpi = 96;
+
     /// <summary>復元する位置を「十分に見える」とみなす、ウィンドウ面積に対する見えている割合</summary>
     private const double VisibleRatio = 0.5;
 
@@ -45,6 +52,25 @@ public sealed class WindowBoundsKeeper
     /// <summary>保存を遅らせるタイマー</summary>
     private readonly DispatcherQueueTimer _timer;
 
+    /// <summary>覚えている幅</summary>
+    /// <remarks>単位は DIP</remarks>
+    private double _widthDip;
+
+    /// <summary>覚えている高さ</summary>
+    /// <remarks>単位は DIP</remarks>
+    private double _heightDip;
+
+    /// <summary>今のモニターの DPI</summary>
+    /// <remarks>倍率が変わったことを知るために覚える</remarks>
+    private int _dpi;
+
+    /// <summary>こちらで指定した大きさ</summary>
+    /// <remarks>指定した結果の大きさ変更を、利用者が大きさを変えたことと取り違えないために覚える</remarks>
+    private SizeInt32 _appliedSize;
+
+    /// <summary>倍率変更後の大きさ直しを予約済みか</summary>
+    private bool _reapplyQueued;
+
     /// <summary>後始末を済ませたか</summary>
     private bool _disposed;
 
@@ -64,6 +90,7 @@ public sealed class WindowBoundsKeeper
     /// <remarks>
     /// 戻り値は無い。
     /// ウィンドウのイベントの購読で生き続け、ウィンドウが閉じたら止まる。
+    /// 最小の大きさは、<see cref="WindowExtensions.UseFixedPresenter"/> に DIP で渡す。
     /// </remarks>
     public static void Attach(Window window, IWindowPositionService positions, string key, double defaultWidthDip, double defaultHeightDip,
         DefaultWindowPlacement defaultPlacement = DefaultWindowPlacement.System)
@@ -90,6 +117,8 @@ public sealed class WindowBoundsKeeper
         _key = key;
 
         Restore(defaultWidthDip, defaultHeightDip, defaultPlacement);
+        _dpi = CurrentDpi();
+        _appliedSize = window.AppWindow.Size;
 
         _timer = window.DispatcherQueue.CreateTimer();
         _timer.Interval = SaveDelay;
@@ -126,10 +155,11 @@ public sealed class WindowBoundsKeeper
             && WindowPlacement.IsVisibleEnough(new RectInt32(saved.X, saved.Y, saved.Width, saved.Height), VisibleRatio))
         {
             // 先に位置だけ移す。保存した位置のモニターの倍率が作成時と違うと、移した時点で Windows が大きさを倍率の比で変えるため、
-            // 大きさはそのあとに保存した値で指定し直す (MoveAndResize 1 回だと、倍率が違うモニターで大きさがずれる)
-            var target = new RectInt32(saved.X, saved.Y, saved.Width, saved.Height);
-            _window.AppWindow.Move(new PointInt32(target.X, target.Y));
-            _window.AppWindow.MoveAndResize(target);
+            // 大きさはそのあとに、置くモニターの倍率で指定し直す (MoveAndResize 1 回だと、倍率が違うモニターで大きさがずれる)
+            _window.AppWindow.Move(new PointInt32(saved.X, saved.Y));
+            var savedScale = _window.GetDpiScale();
+            (_widthDip, _heightDip) = saved.SizeDip(savedScale);
+            _window.AppWindow.MoveAndResize(new RectInt32(saved.X, saved.Y, ToPixels(_widthDip, savedScale), ToPixels(_heightDip, savedScale)));
             return;
         }
 
@@ -142,7 +172,9 @@ public sealed class WindowBoundsKeeper
         }
 
         var scale = _window.GetDpiScale();
-        appWindow.Resize(new SizeInt32((int)Math.Round(defaultWidthDip * scale), (int)Math.Round(defaultHeightDip * scale)));
+        _widthDip = defaultWidthDip;
+        _heightDip = defaultHeightDip;
+        appWindow.Resize(new SizeInt32(ToPixels(defaultWidthDip, scale), ToPixels(defaultHeightDip, scale)));
 
         if (defaultPlacement == DefaultWindowPlacement.PrimaryBottomRight)
         {
@@ -158,12 +190,83 @@ public sealed class WindowBoundsKeeper
     /// <remarks>動かしている間は待ち直す</remarks>
     private void OnChanged(AppWindow sender, AppWindowChangedEventArgs args)
     {
-        if (args.DidPositionChange || args.DidSizeChange)
+        if (!args.DidPositionChange && !args.DidSizeChange)
         {
-            _timer.Stop();
-            _timer.Start();
+            return;
+        }
+
+        var dpi = CurrentDpi();
+        if (dpi != _dpi)
+        {
+            // 倍率が変わった。Windows が倍率の比で変えた大きさを、覚えている論理サイズに直す
+            _dpi = dpi;
+            QueueReapply();
+        }
+        else if (args.DidSizeChange && !_reapplyQueued && sender.Size != _appliedSize && sender.Presenter is not OverlappedPresenter { State: not OverlappedPresenterState.Restored })
+        {
+            // 利用者が大きさを変えた。最大化の間の大きさは覚えない
+            // 倍率変更後の直しを待っている間は、Windows が変えた大きさなので覚えない
+            var scale = dpi / BaseDpi;
+            _widthDip = sender.Size.Width / scale;
+            _heightDip = sender.Size.Height / scale;
+            _appliedSize = sender.Size;
+        }
+
+        _timer.Stop();
+        _timer.Start();
+    }
+
+    /// <summary>倍率変更後の大きさ直しを予約する</summary>
+    /// <remarks>
+    /// 倍率が変わった通知の処理の中で大きさを指定すると、そのあとで Windows が自分の大きさに上書きすることがあるため、処理を抜けてから直す。
+    /// 動かしている間に何度も通知が来ても、直しは 1 回にまとめる。
+    /// </remarks>
+    private void QueueReapply()
+    {
+        if (_reapplyQueued)
+        {
+            return;
+        }
+        _reapplyQueued = true;
+        _window.DispatcherQueue.TryEnqueue(() =>
+        {
+            _reapplyQueued = false;
+            if (!_disposed)
+            {
+                ApplyDip();
+            }
+        });
+    }
+
+    /// <summary>覚えている論理サイズを今の倍率で反映する</summary>
+    /// <remarks>最大化・最小化の間は、大きさを触らない。</remarks>
+    private void ApplyDip()
+    {
+        var appWindow = _window.AppWindow;
+        var scale = CurrentDpi() / BaseDpi;
+        _dpi = CurrentDpi();
+
+        if (appWindow.Presenter is OverlappedPresenter { State: not OverlappedPresenterState.Restored })
+        {
+            return;
+        }
+
+        _appliedSize = new SizeInt32(ToPixels(_widthDip, scale), ToPixels(_heightDip, scale));
+        if (appWindow.Size != _appliedSize)
+        {
+            appWindow.Resize(_appliedSize);
         }
     }
+
+    /// <summary>今のモニターの DPI</summary>
+    /// <returns>100% が 96</returns>
+    private int CurrentDpi() => (int)Math.Round(_window.GetDpiScale() * BaseDpi);
+
+    /// <summary>論理サイズを物理ピクセルにする</summary>
+    /// <param name="dip">論理サイズ</param>
+    /// <param name="scale">倍率</param>
+    /// <returns>物理ピクセル</returns>
+    private static int ToPixels(double dip, double scale) => (int)Math.Round(dip * scale);
 
     /// <summary>動かし終わったら位置と大きさを保存する</summary>
     /// <param name="sender">イベントの送信元</param>
@@ -189,7 +292,7 @@ public sealed class WindowBoundsKeeper
         var size = appWindow.Size;
         try
         {
-            await _positions.SaveBoundsAsync(_key, new WindowBounds(position.X, position.Y, size.Width, size.Height));
+            await _positions.SaveBoundsAsync(_key, new WindowBounds(position.X, position.Y, size.Width, size.Height, CurrentDpi()));
         }
         catch (DataFileException)
         {

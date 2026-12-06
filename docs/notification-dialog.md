@@ -39,6 +39,12 @@
 ## 位置の保存と復元 (`IWindowPositionService` / `WindowPositionService`)
 - 位置の保存に失敗 (`DataFileException` で、ロック・権限・ディスク)しても、通知は使えるので、その失敗だけを受けて続ける。`async void` の例外は受け皿が無く、アプリごと落ちるため。メインウィンドウ用の `WindowBoundsKeeper` も同じ。
 - 位置は設定ストアに `WindowPosition.<キー>` として保存する。画面内にいるかの判定は `WindowPlacement.IsVisibleEnough`。メインウィンドウの `WindowBoundsKeeper` と共通。キーは `Notification` の 1 つ (窓が 1 枚で、送り元ごとに位置を持たないため)
+- `WindowBoundsKeeper` は、大きさを 100% を基準にした DIP で覚える。保存は物理ピクセルに `Dpi` を添えた `WindowBounds` で、復元は置くモニターの倍率で行う。
+  - 倍率が変わったことは、`AppWindow.Changed` で現在の DPI を見て知る。変わっていたら、処理を抜けてから、覚えている DIP で大きさを指定し直す。最大化・最小化の間は大きさを触らず、利用者が変えた大きさだけを DIP に直して覚える。
+    - 理由: Windows に任せると、倍率の比で大きさが変わり、縦横の比が崩れることがあるため。
+    - 理由: 倍率が変わった通知の処理の中で指定すると、Windows が自分の大きさで上書きすることがあるため。
+  - 最小の大きさは `WindowBoundsKeeper` では扱わない。`UseFixedPresenter` に DIP で渡すと、倍率が変わるたびにプレゼンターへ指定し直す。ダイアログのウィンドウも同じ。
+    - 理由: 物理ピクセルで 1 回だけ指定すると、倍率の違うモニターへ移ったとき、論理サイズとずれるため。
 - 保存するタイミング
   - ドラッグの終了 (離した通知とキャプチャ喪失のどちらからでも 1 回)
   - クリックで閉じる直前 (`Window.Close()` では `AppWindow.Closing` が発火しないため、明示的に保存する)

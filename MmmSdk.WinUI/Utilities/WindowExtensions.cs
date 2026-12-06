@@ -188,31 +188,86 @@ public static class WindowExtensions
     /// <param name="window">対象のウィンドウ</param>
     /// <param name="isDialog">ダイアログ用の見た目 (<see cref="OverlappedPresenter.CreateForDialog"/>)にするか</param>
     /// <param name="isResizable">大きさを変えられるか</param>
-    /// <param name="minimumSize">
-    /// 最小の大きさで、単位は物理ピクセル。
+    /// <param name="minimumSizeDip">
+    /// 最小の大きさで、単位は論理サイズの DIP。
     /// 0 なら指定しない。
+    /// </param>
+    /// <param name="scale">
+    /// 最初の最小の大きさを求める倍率。
+    /// 0 なら、ウィンドウが今いるモニターの倍率。
+    /// 表示する前に、置く先のモニターの倍率が分かっているときに渡す。
     /// </param>
     /// <param name="isMaximizable">
     /// 最大化できるか。
     /// true なら、最大化ボタンとタイトルバーのダブルクリックで最大化できる。
     /// <paramref name="isResizable"/> が true のときだけ有効。
     /// </param>
-    /// <remarks>最大化は引数で選ぶ</remarks>
-    public static void UseFixedPresenter(this Window window, bool isDialog, bool isResizable, SizeInt32 minimumSize = default, bool isMaximizable = false)
+    /// <remarks>
+    /// 最大化は引数で選ぶ。
+    /// 最小の大きさは、ほかの倍率のモニターへ移ったときも論理サイズを保つよう、倍率が変わるたびに指定し直す。
+    /// ウィンドウが閉じたら止まる。
+    /// </remarks>
+    public static void UseFixedPresenter(this Window window, bool isDialog, bool isResizable, Windows.Foundation.Size minimumSizeDip = default, double scale = 0,
+        bool isMaximizable = false)
     {
         var presenter = isDialog ? OverlappedPresenter.CreateForDialog() : OverlappedPresenter.Create();
         presenter.IsResizable = isResizable;
         presenter.IsMaximizable = isMaximizable && isResizable;
         presenter.IsMinimizable = false;
-        if (minimumSize.Width > 0)
-        {
-            presenter.PreferredMinimumWidth = minimumSize.Width;
-        }
-        if (minimumSize.Height > 0)
-        {
-            presenter.PreferredMinimumHeight = minimumSize.Height;
-        }
+        ApplyMinimumSize(presenter, minimumSizeDip, scale > 0 ? scale : window.GetDpiScale());
         window.AppWindow.SetPresenter(presenter);
+
+        if (minimumSizeDip.Width > 0 || minimumSizeDip.Height > 0)
+        {
+            KeepMinimumSize(window, presenter, minimumSizeDip);
+        }
+    }
+
+    /// <summary>最小の大きさを倍率に合わせて指定する</summary>
+    /// <param name="presenter">対象のプレゼンター</param>
+    /// <param name="minimumSizeDip">最小の大きさで、単位は DIP。0 の辺は指定しない。</param>
+    /// <param name="scale">倍率</param>
+    private static void ApplyMinimumSize(OverlappedPresenter presenter, Windows.Foundation.Size minimumSizeDip, double scale)
+    {
+        if (minimumSizeDip.Width > 0)
+        {
+            presenter.PreferredMinimumWidth = (int)Math.Round(minimumSizeDip.Width * scale);
+        }
+        if (minimumSizeDip.Height > 0)
+        {
+            presenter.PreferredMinimumHeight = (int)Math.Round(minimumSizeDip.Height * scale);
+        }
+    }
+
+    /// <summary>倍率が変わるたびに最小の大きさを指定し直す</summary>
+    /// <param name="window">対象のウィンドウ</param>
+    /// <param name="presenter">対象のプレゼンター</param>
+    /// <param name="minimumSizeDip">最小の大きさで、単位は DIP</param>
+    /// <remarks>
+    /// 倍率の違うモニターへ移ると、物理ピクセルで指定した最小の大きさが論理サイズとずれ、大きさが詰まったり縮められなかったりするため。
+    /// ウィンドウが閉じたら購読を外す。
+    /// </remarks>
+    private static void KeepMinimumSize(Window window, OverlappedPresenter presenter, Windows.Foundation.Size minimumSizeDip)
+    {
+        var appWindow = window.AppWindow;
+        var lastScale = window.GetDpiScale();
+
+        void OnChanged(AppWindow sender, AppWindowChangedEventArgs args)
+        {
+            if (!args.DidPositionChange && !args.DidSizeChange)
+            {
+                return;
+            }
+            var scale = window.GetDpiScale();
+            if (scale != lastScale)
+            {
+                lastScale = scale;
+                ApplyMinimumSize(presenter, minimumSizeDip, scale);
+            }
+        }
+
+        appWindow.Changed += OnChanged;
+        window.Closed += (_, _) => appWindow.Changed -= OnChanged;
     }
 
     /// <summary>クライアント領域の大きさを論理サイズと倍率から決める</summary>
