@@ -6,8 +6,13 @@
 
     const host = window.chrome.webview;
 
+    // 記号用のフォント (index.html の TermSymbols)を先に読み込む。
+    // xterm.js は、字を初めて描くときに幅を測って覚えるので、読み込みが間に合わないと、別のフォントの幅で覚えてしまうため
+    document.fonts.load("14px TermSymbols", "①↻")
+        .catch(error => console.error("記号用のフォントを読み込めませんでした", error));
+
     const term = new Terminal({
-        fontFamily: "'Cascadia Mono', Consolas, 'BIZ UDGothic', 'MS Gothic', monospace",
+        fontFamily: "'Cascadia Mono', TermSymbols, Consolas, 'BIZ UDGothic', 'MS Gothic', monospace",
         fontSize: 14,
         cursorBlink: true,
         scrollback: 10000,

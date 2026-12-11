@@ -18,6 +18,33 @@
             position: absolute;
             inset: 6px 0 0 8px;
         }
+
+        /* 記号用のフォント。terminal.js の fontFamily で、Cascadia Mono のすぐ後ろに置く。
+           Cascadia Mono に無い記号は、そのままだと Consolas や MS Gothic の半角の小さな字で描かれるため、
+           範囲ごとに、大きな字形を持つフォントで描く。マスの数 (1 マス)は変えず、字は右のマスへはみ出して描かれる。
+           local() は PC に入っているフォントを使う指定で、外へ通信しない。入っていない PC では、次のフォントで描かれる */
+        @font-face {
+            /* 囲み文字 (①・ⓐ など)。全角の字形なので、次の字への重なりを減らすために縮める */
+            font-family: "TermSymbols";
+            src: local("BIZ UDGothic");
+            unicode-range: U+2460-24FF;
+            size-adjust: 75%;
+        }
+
+        @font-face {
+            /* 回る矢印 (↺ ↻)。Segoe UI Symbol の字形は小さいので、文字の高さいっぱいの字形を持つ Segoe UI Emoji で描く。
+               ほかの矢印は、絵文字の色つきの字形で描かれないよう、このフォントに入れない */
+            font-family: "TermSymbols";
+            src: local("Segoe UI Emoji");
+            unicode-range: U+21BA-21BB;
+        }
+
+        @font-face {
+            /* そのほかの矢印 (⇒ など) */
+            font-family: "TermSymbols";
+            src: local("Segoe UI Symbol");
+            unicode-range: U+2190-21B9, U+21BC-21FF;
+        }
     </style>
 </head>
 <body>
