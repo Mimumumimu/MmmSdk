@@ -61,7 +61,7 @@ public static class ShellLocator
     /// 前後の引用符は外す
     /// PATH には <c>"C:\Program Files\x"</c> のように書かれることがある
     /// </remarks>
-    private static string? FindOnPath(string fileName)
+    internal static string? FindOnPath(string fileName)
     {
         var paths = Environment.GetEnvironmentVariable("PATH")?.Split(Path.PathSeparator) ?? [];
         return paths

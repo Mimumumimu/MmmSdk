@@ -9,6 +9,7 @@ JSON ファイルへの保存、アプリ共通の設定ストア、ウィンド
 
 - JSON ファイルの読み書き (一時ファイル経由で置き換えるため、書き込み途中で失敗してもファイルが壊れない)
 - 壊れた JSON ファイルの自動退避 (`名前.broken-yyyyMMdd-HHmmss.json` に名前を変えて残し、空として読み込む)
+- PC の Git を使った、リポジトリの検索と状態の読み取り (ブランチ・未コミット・未送信・未取り込み・最後のコミット)と fetch
 - アプリ共通の汎用設定ストア。キー → 任意の型の値で、1 ファイルに集約・スレッドセーフ
 - ウィンドウ位置の保存・復元、画面外に出たウィンドウの判定
 - URL・ファイル・フォルダー・実行ファイルを既定のアプリで開く処理と、パスの種類の判定 (環境変数の展開つき)
@@ -57,6 +58,7 @@ JSON ファイルへの保存、アプリ共通の設定ストア、ウィンド
 | `MmmSdk.Core.Components.Holidays` | 日本の祝日の判定・名前・年ごとの一覧で、型は `JapaneseHolidays`。アプリの `Assets/Holidays/syukujitsu.csv` から読み、外へは通信しない。内閣府の「国民の祝日」の一覧を、ダウンロードしたままの形で置く。ファイルは置き換えられる。一覧にない年は、祝日にしない。出典の記載は `syukujitsu.LICENSE.txt` にある |
 | `MmmSdk.Core.Components.DaysOfWeek` | 曜日フラグ `Weekdays` (月 = 1 から日 = 64 の足し算の数)と、変換・判定・表記の `WeekdaySet` で、曜日を選んでいないときと 7 つ全部のときは、どちらも毎日で、表記も「毎日」 |
 | `MmmSdk.Core.Components.Notifications` | 通知の項目 (`NotificationItem`) |
+| `MmmSdk.Core.Components.Git` | PC の `git.exe` で、フォルダの中のリポジトリを探す `GitRepositoryFinder` と、状態と未コミットの一覧を読んで fetch する `GitClient`。手元のファイルを変える操作と、リモートへ送る操作は持たない |
 | `MmmSdk.Core.Components.Shells` | シェルの決定 (`ShellInfo` / `ShellKind` / `ShellLocator`)と、シェル別のコマンド作り・パスの変換を行う `ShellCommands`、WSL のパスの `WslPath`、ディストリビューションの `WslDistribution` |
 | `MmmSdk.Core.Components.Scheduling` | アプリ全体で 1 つの定期処理の合図 (`ITicker`)・日付が変わったことの検知 (`DayChangeWatcher`)・分単位の時刻の計算 (`MinuteTime`) |
 | `MmmSdk.Core.Components.Logging` | エラーログの追記 (`ErrorLog` で、ファイル名は `yyyy-MM-dd.log`) |
