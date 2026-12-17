@@ -13,6 +13,9 @@ public sealed record GitCommandResult(int ExitCode, string Output, string Error)
     /// <summary>成功したか</summary>
     public bool Succeeded => ExitCode == 0;
 
+    /// <summary>時間切れで打ち切ったか</summary>
+    public bool IsTimedOut { get; init; }
+
     /// <summary>持ち主が違うフォルダとして git が断ったか</summary>
     /// <remarks>git の <c>safe.directory</c> の守りで、利用者が許可するまで読めない。</remarks>
     public bool IsUnsafeOwner => Error.Contains("dubious ownership", StringComparison.OrdinalIgnoreCase);

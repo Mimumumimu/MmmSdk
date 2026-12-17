@@ -20,7 +20,7 @@ public sealed partial class GitClient
     private const string FileName = "git.exe";
 
     /// <summary>手元を読むコマンドを待つ時間の上限</summary>
-    private static readonly TimeSpan ReadTimeout = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan ReadTimeout = TimeSpan.FromMinutes(5);
 
     /// <summary>fetch を待つ時間の上限</summary>
     private static readonly TimeSpan FetchTimeout = TimeSpan.FromMinutes(2);
@@ -55,30 +55,55 @@ public sealed partial class GitClient
         return path is null ? null : new GitClient(path);
     }
 
-    /// <summary>リポジトリの今の状態を読む</summary>
+    /// <summary>作業ツリーを調べずに分かる状態を読む</summary>
     /// <param name="directory">リポジトリのフォルダ</param>
     /// <param name="cancellationToken">キャンセルを監視するトークン</param>
     /// <returns>読み取った状態と、コマンドの結果。</returns>
     /// <remarks>
-    /// 他の Git の道具と <c>index.lock</c> を取り合わないよう、任意のロックを取らずに読む。
-    /// リポジトリの設定にあるコマンドが動かないように <c>core.fsmonitor</c> は切る。
+    /// ブランチと送っていない数と取り込んでいない数と最後のコミットを読む。
+    /// 大きいフォルダでもすぐ返るように、ファイルを調べる <c>status</c> は使わない。
     /// </remarks>
     public async Task<GitStatusReadResult> ReadStatusAsync(string directory, CancellationToken cancellationToken = default)
     {
-        var status = await RunAsync(directory, ["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all"], ReadTimeout, false, cancellationToken);
-        if (!status.Succeeded)
+        // 終了コード 1 は、ブランチにいないことを表す
+        var head = await RunAsync(directory, ["symbolic-ref", "--quiet", "HEAD"], ReadTimeout, false, cancellationToken);
+        if (head.ExitCode is not (0 or 1))
         {
-            return new(null, status);
+            return new(null, head);
+        }
+
+        const string Prefix = "refs/heads/";
+        var reference = head.Output.Trim();
+        var branch = !head.Succeeded ? null
+            : reference.StartsWith(Prefix, StringComparison.Ordinal) ? reference[Prefix.Length..]
+            : reference;
+
+        // 追跡するリモートのブランチが無ければ失敗するので、数を出さない
+        int? ahead = null;
+        int? behind = null;
+        var counts = await RunAsync(directory, ["rev-list", "--left-right", "--count", "HEAD...@{upstream}"], ReadTimeout, false, cancellationToken);
+        if (counts.Succeeded && counts.Output.Trim().Split('\t') is [var left, var right])
+        {
+            ahead = int.Parse(left, CultureInfo.InvariantCulture);
+            behind = int.Parse(right, CultureInfo.InvariantCulture);
+        }
+        else if (counts.IsTimedOut)
+        {
+            return new(null, counts);
         }
 
         // コミットがまだ無いリポジトリでは失敗するので、結果が無いときは最後のコミットを空にする
         var log = await RunAsync(directory, ["log", "-1", "--format=%cI%x00%s"], ReadTimeout, false, cancellationToken);
+        if (log.IsTimedOut)
+        {
+            return new(null, log);
+        }
         var commit = log.Succeeded ? log.Output.TrimEnd('\n').Split('\0', 2) : [];
         DateTimeOffset? committedAt = commit.Length == 2 && DateTimeOffset.TryParse(commit[0], CultureInfo.InvariantCulture, out var parsed)
             ? parsed
             : null;
 
-        var state = Parse(status.Output, committedAt, commit.Length == 2 ? commit[1] : null);
+        var state = new GitRepositoryStatus(branch, ahead, behind, committedAt, commit.Length == 2 ? commit[1] : null);
         if (state.Branch is null)
         {
             state = state with
@@ -87,20 +112,22 @@ public sealed partial class GitClient
                 IsPinnedByParent = await IsPinnedByParentAsync(directory, cancellationToken),
             };
         }
-        return new(state, status);
+        return new(state, head);
     }
 
     /// <summary>未コミットの変更の一覧を読む</summary>
     /// <param name="directory">リポジトリのフォルダ</param>
     /// <param name="cancellationToken">キャンセルを監視するトークン</param>
-    /// <returns>
-    /// 変更のあるファイルの一覧
-    /// 読めなければ null
-    /// </returns>
-    public async Task<IReadOnlyList<GitChange>?> ReadChangesAsync(string directory, CancellationToken cancellationToken = default)
+    /// <returns>読み取った一覧と、コマンドの結果。</returns>
+    /// <remarks>
+    /// 作業ツリーのファイルを調べるので、大きいフォルダでは時間がかかる。
+    /// 他の Git の道具と <c>index.lock</c> を取り合わないよう、任意のロックを取らずに読む。
+    /// リポジトリの設定にあるコマンドが動かないように <c>core.fsmonitor</c> は切る。
+    /// </remarks>
+    public async Task<GitChangesReadResult> ReadChangesAsync(string directory, CancellationToken cancellationToken = default)
     {
         var status = await RunAsync(directory, ["status", "--porcelain=v2", "-z", "--untracked-files=all"], ReadTimeout, false, cancellationToken);
-        return status.Succeeded ? ParseChanges(status.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries)) : null;
+        return new(status.Succeeded ? ParseChanges(status.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries)) : null, status);
     }
 
     /// <summary>status の出力から変更の一覧を作る</summary>
@@ -206,37 +233,6 @@ public sealed partial class GitClient
     public Task<GitCommandResult> FetchAsync(string directory, bool allowPrompt, CancellationToken cancellationToken = default)
         => RunAsync(directory, ["fetch", "--quiet", "--no-recurse-submodules"], allowPrompt ? PromptFetchTimeout : FetchTimeout, allowPrompt, cancellationToken);
 
-    /// <summary>status の出力を状態にする</summary>
-    /// <param name="output"><c>status --porcelain=v2 --branch -z</c> の出力</param>
-    /// <param name="lastCommitAt">最後のコミットの日時</param>
-    /// <param name="lastCommitSubject">最後のコミットの件名</param>
-    /// <returns>リポジトリの状態</returns>
-    private static GitRepositoryStatus Parse(string output, DateTimeOffset? lastCommitAt, string? lastCommitSubject)
-    {
-        string? branch = null;
-        int? ahead = null;
-        int? behind = null;
-
-        var entries = output.Split('\0', StringSplitOptions.RemoveEmptyEntries);
-        foreach (var entry in entries)
-        {
-            if (entry.StartsWith("# branch.head ", StringComparison.Ordinal))
-            {
-                var head = entry["# branch.head ".Length..];
-                branch = head == "(detached)" ? null : head;
-            }
-            else if (entry.StartsWith("# branch.ab ", StringComparison.Ordinal))
-            {
-                // 形は「# branch.ab +送っていない数 -取り込んでいない数」
-                var parts = entry.Split(' ');
-                ahead = int.Parse(parts[2].AsSpan(1), CultureInfo.InvariantCulture);
-                behind = int.Parse(parts[3].AsSpan(1), CultureInfo.InvariantCulture);
-            }
-        }
-
-        return new(branch, ParseChanges(entries).Count, ahead, behind, lastCommitAt, lastCommitSubject);
-    }
-
     /// <summary>git のコマンドを実行する</summary>
     /// <param name="directory">実行するフォルダ</param>
     /// <param name="arguments">コマンドの引数</param>
@@ -294,7 +290,7 @@ public sealed partial class GitClient
         {
             process.Kill(entireProcessTree: true);
             cancellationToken.ThrowIfCancellationRequested();
-            return new(-1, string.Empty, "時間内に終わりませんでした。");
+            return new(-1, string.Empty, "時間内に終わりませんでした。") { IsTimedOut = true };
         }
     }
 

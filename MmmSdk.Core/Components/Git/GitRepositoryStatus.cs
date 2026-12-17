@@ -1,11 +1,10 @@
 namespace MmmSdk.Core.Components.Git;
 
-/// <summary>Git リポジトリの今の状態</summary>
+/// <summary>Git リポジトリの作業ツリーを調べずに分かる状態</summary>
 /// <param name="Branch">
 /// 今のブランチ名
 /// どのブランチにもいなければ null
 /// </param>
-/// <param name="ChangedFiles">未コミットの変更があるファイルの数</param>
 /// <param name="Ahead">
 /// リモートに送っていないコミットの数
 /// 追跡するリモートのブランチが無ければ null
@@ -30,7 +29,6 @@ namespace MmmSdk.Core.Components.Git;
 /// <remarks><paramref name="Behind"/> は最後に fetch した時点の数</remarks>
 public sealed record GitRepositoryStatus(
     string? Branch,
-    int ChangedFiles,
     int? Ahead,
     int? Behind,
     DateTimeOffset? LastCommitAt,

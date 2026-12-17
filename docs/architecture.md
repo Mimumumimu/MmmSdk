@@ -81,7 +81,7 @@ SDK のプロジェクト・フォルダ・Win32 呼び出しの決め方と、�
 - `.Notifications`: NotificationItem
 - `.SingleInstance`: SingleInstanceGuard
 - `.Attachments`: AttachmentStore
-- `.Git`: GitClient・GitRepositoryFinder・GitRepositoryStatus・GitStatusReadResult・GitCommandResult・GitChange・GitChangeKind
+- `.Git`: GitClient・GitRepositoryFinder・GitChangeStamp・GitRepositoryStatus・GitStatusReadResult・GitChangesReadResult・GitCommandResult・GitChange・GitChangeKind
   - PC の `git.exe` でリポジトリを探して読み、fetch する
   - 手元のファイルを変える操作と、リモートへ送る操作は持たない
 - `.Shells`: ShellInfo・ShellKind・ShellLocator・ShellCommands・WslPath・WslDistribution (シェルの決定と、シェル別のコマンド作り・パスの変換で、WSL も含む)

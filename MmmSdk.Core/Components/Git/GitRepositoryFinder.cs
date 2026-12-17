@@ -78,24 +78,35 @@ public static class GitRepositoryFinder
     /// <param name="marker"><c>.git</c> のパス</param>
     /// <returns>指す先のフォルダがあれば true</returns>
     /// <remarks>フォルダだけを写した残りは、指す先が無いのでリポジトリにしない。</remarks>
-    private static bool PointsToGitDirectory(string marker)
+    private static bool PointsToGitDirectory(string marker) => ReadLink(marker) is not null;
+
+    /// <summary>リンクのファイルが指すフォルダを返す</summary>
+    /// <param name="marker"><c>.git</c> のパス</param>
+    /// <returns>
+    /// 指す先のフォルダのフルパス
+    /// ファイルでないか指す先が無ければ null
+    /// </returns>
+    internal static string? ReadLink(string marker)
     {
         const string Prefix = "gitdir:";
         if (!File.Exists(marker))
         {
-            return false;
+            return null;
         }
 
         try
         {
             var line = File.ReadLines(marker).FirstOrDefault();
-            return line is not null
-                && line.StartsWith(Prefix, StringComparison.Ordinal)
-                && Directory.Exists(Path.GetFullPath(line[Prefix.Length..].Trim(), Path.GetDirectoryName(marker)!));
+            if (line is null || !line.StartsWith(Prefix, StringComparison.Ordinal))
+            {
+                return null;
+            }
+            var target = Path.GetFullPath(line[Prefix.Length..].Trim(), Path.GetDirectoryName(marker)!);
+            return Directory.Exists(target) ? target : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return false;
+            return null;
         }
     }
 }
