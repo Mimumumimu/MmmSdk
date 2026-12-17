@@ -32,7 +32,7 @@ public sealed partial class NavigationHostViewModel : ObservableObject
     /// </remarks>
     public NavigationHostViewModel(IEnumerable<NavigationPage> pages, FeatureService features, ISettingsStore settings)
     {
-        _pages = [.. pages];
+        _pages = (NavigationPage[])[.. pages];
         _features = features;
         _settings = settings;
         MenuItems = [];

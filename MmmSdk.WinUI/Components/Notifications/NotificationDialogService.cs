@@ -40,7 +40,7 @@ public sealed class NotificationDialogService(Func<NotificationWindow> createWin
 
     /// <inheritdoc />
     public void Show(string title, string message, Action? onClicked = null) =>
-        Show(title, [new NotificationItem(message)], onClicked);
+        Show(title, (NotificationItem[])[new NotificationItem(message)], onClicked);
 
     /// <summary>通知ウィンドウを取得する</summary>
     /// <returns>通知ウィンドウ</returns>

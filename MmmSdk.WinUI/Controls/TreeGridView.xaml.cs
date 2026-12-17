@@ -163,7 +163,7 @@ public sealed partial class TreeGridView : UserControl
             _pinnedTopPresenters.Clear();
             PinnedTopHost.Children.Clear();
 
-            _pinnedTopRows = [.. value];
+            _pinnedTopRows = (ITreeGridRow[])[.. value];
             foreach (var row in _pinnedTopRows)
             {
                 var presenter = new TreeGridRowPresenter { IsPinned = true };

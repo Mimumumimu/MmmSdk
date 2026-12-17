@@ -73,11 +73,11 @@ public static class CalendarHolidayColoring
         // 日の部品は使い回されるので、前の日の線が残らないよう、土日祝でない日は空にして戻す
         if (date.DayOfWeek == DayOfWeek.Sunday || JapaneseHolidays.IsHoliday(date))
         {
-            item.SetDensityColors([WeekdayColors.Sunday(theme)]);
+            item.SetDensityColors((Windows.UI.Color[])[WeekdayColors.Sunday(theme)]);
         }
         else if (date.DayOfWeek == DayOfWeek.Saturday)
         {
-            item.SetDensityColors([WeekdayColors.Saturday(theme)]);
+            item.SetDensityColors((Windows.UI.Color[])[WeekdayColors.Saturday(theme)]);
         }
         else
         {
