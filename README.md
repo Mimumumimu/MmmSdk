@@ -9,6 +9,7 @@ JSON ファイルへの保存、アプリ共通の設定ストア、ウィンド
 
 - JSON ファイルの読み書き (一時ファイル経由で置き換えるため、書き込み途中で失敗してもファイルが壊れない)
 - 壊れた JSON ファイルの自動退避 (`名前.broken-yyyyMMdd-HHmmss.json` に名前を変えて残し、空として読み込む)
+- PC の Git を使った、リポジトリの検索と状態の読み取り (ブランチ・未コミット・未送信・未取り込み・最後のコミット)と fetch
 - アプリ共通の汎用設定ストア。キー → 任意の型の値で、1 ファイルに集約・スレッドセーフ
 - ウィンドウ位置の保存・復元、画面外に出たウィンドウの判定
 - URL・ファイル・フォルダー・実行ファイルを既定のアプリで開く処理と、パスの種類の判定 (環境変数の展開つき)
@@ -21,7 +22,7 @@ JSON ファイルへの保存、アプリ共通の設定ストア、ウィンド
 - ターミナル (ConPTY でシェルを動かし、WebView2 上の xterm.js で描く画面)と、既定のシェルの決定 (PowerShell 7 → Windows PowerShell)・シェル別のコマンド作り
 - ConPTY (Windows 擬似コンソール)にプロセスをつないで起動する部品 (ターミナルの土台)
 - タスクトレイのアイコンと右クリックメニュー。Win32 を直接使い、メニューは自前描画でダーク/ライト対応
-- 時刻の入力欄 (`TimeInputBox`)・押せる領域 (`LinkArea`)・木構造の表 (`TreeGridView`)・IME のオン/オフ、添付ファイルの一時保存先の管理
+- 時刻の入力欄 (`TimeInputBox`で、空にもできる)・押せる領域 (`LinkArea`)・木構造の表 (`TreeGridView`)・IME のオン/オフ、添付ファイルの一時保存先の管理
 - ビジュアルツリーから要素を探す処理 (コントロールのテンプレート内の要素に触るため)
 - SQL Server への接続。通信の暗号化は常に必須で、SQL 認証と Windows 認証に対応する。接続の失敗は、原因ごとに画面に出せるメッセージの例外にする。別プロジェクトなので、使わないアプリには DLL が入らない
 
@@ -57,6 +58,7 @@ JSON ファイルへの保存、アプリ共通の設定ストア、ウィンド
 | `MmmSdk.Core.Components.Holidays` | 日本の祝日の判定・名前・年ごとの一覧で、型は `JapaneseHolidays`。アプリの `Assets/Holidays/syukujitsu.csv` から読み、外へは通信しない。内閣府の「国民の祝日」の一覧を、ダウンロードしたままの形で置く。ファイルは置き換えられる。一覧にない年は、祝日にしない。出典の記載は `syukujitsu.LICENSE.txt` にある |
 | `MmmSdk.Core.Components.DaysOfWeek` | 曜日フラグ `Weekdays` (月 = 1 から日 = 64 の足し算の数)と、変換・判定・表記の `WeekdaySet` で、曜日を選んでいないときと 7 つ全部のときは、どちらも毎日で、表記も「毎日」 |
 | `MmmSdk.Core.Components.Notifications` | 通知の項目 (`NotificationItem`) |
+| `MmmSdk.Core.Components.Git` | PC の `git.exe` で、フォルダの中のリポジトリを探す `GitRepositoryFinder` と、状態 (ファイルを調べないのですぐ返る)と未コミットの一覧 (大きいフォルダでは時間がかかる)を別々に読んで fetch する `GitClient`、git の操作があったかを `.git` の記録の日時で調べる `GitChangeStamp`。手元のファイルを変える操作と、リモートへ送る操作は持たない |
 | `MmmSdk.Core.Components.Shells` | シェルの決定 (`ShellInfo` / `ShellKind` / `ShellLocator`)と、シェル別のコマンド作り・パスの変換を行う `ShellCommands`、WSL のパスの `WslPath`、ディストリビューションの `WslDistribution` |
 | `MmmSdk.Core.Components.Scheduling` | アプリ全体で 1 つの定期処理の合図 (`ITicker`)・日付が変わったことの検知 (`DayChangeWatcher`)・分単位の時刻の計算 (`MinuteTime`) |
 | `MmmSdk.Core.Components.Logging` | エラーログの追記 (`ErrorLog` で、ファイル名は `yyyy-MM-dd.log`) |
@@ -64,7 +66,7 @@ JSON ファイルへの保存、アプリ共通の設定ストア、ウィンド
 | `MmmSdk.Core.Components.SingleInstance` | 多重起動の防止 (`SingleInstanceGuard`) |
 | `MmmSdk.Core.Components.Features` | 機能 (プラグイン)がホストへ入る口。入口は `IFeaturePlugin` で、ホストは `AddFeaturePlugin<T>(order)` で呼ぶ。`order` はサイドバー・トレイ・設定の並び順の値。機能の登録は `FeatureInfo` / `AddFeature` で、オフにできない機能は `AddAlwaysOnFeature`。どちらも、使える条件 `availableWhen` を渡せる。条件の元の値が変わったときは、`FeatureService.NotifyAvailabilityChanged` で画面に知らせる。起動時の準備は `IStartupTask` / `AddStartupTask`。オフにする前の確認は `IFeatureDisableConfirmation`。オン・オフを調べる口は `IFeatureStatus`。`FeatureService` は、状態の設定ストアへの保存・起動時の準備の実行・切り替えの通知・利用者が決めた並び順の保存を行う。並び順の保存は `SetOrderAsync` / `ResetOrderAsync` / `OrderOf` / `OrderChanged`。ホストが `AddFeatureService()` で登録する。保存が無い機能は、登録の既定値。`FeatureChangeResult` もある |
 | `MmmSdk.Core.Components.Hosting` | アプリの名前・データとキャッシュのフォルダー・アイコンのパス・WebView2 の保存先を持つ型は `AppEnvironment` と `WebView2Directory`。ホストが 1 つ登録し、機能が DI から受け取る |
-| `MmmSdk.Core.Utilities` | 待たずに走らせるタスクの失敗を未処理例外にする (`Forget`)・入力が止まるのを待ってから処理を 1 回だけ行う (`Debouncer`)・「最近使った順」のリストの操作 (`AddRecent`)・ファイルの大きさの表記 (`FileSizeFormatter`)・選んだ日付を、選んだ日の間だけ覚える (`RememberedDate`) |
+| `MmmSdk.Core.Utilities` | 待たずに走らせるタスクの失敗を未処理例外にする (`Forget`)・入力が止まるのを待ってから処理を 1 回だけ行う (`Debouncer`)・「最近使った順」のリストの操作 (`AddRecent`)・ファイルの大きさの表記 (`FileSizeFormatter`)・選んだ日付を、選んだ日の間だけ覚える (`RememberedDate`)・差分の読み出しの基準の時刻 (`ChangeWatermark`)・扱い済みの更新の記録 (`SeenChanges<TKey>`) |
 | `MmmSdk.Core` | DI への登録 (`AddMmmSdkCore`) |
 
 #### MmmSdk.WinUI
@@ -85,7 +87,8 @@ JSON ファイルへの保存、アプリ共通の設定ストア、ウィンド
 | `MmmSdk.WinUI.Components.Attachments` | 添付の画像を JPEG に変換する (`IImageConverter` / `ImageConverter`)・サムネイル (`ThumbnailImage.FromFile` で、`x:Bind` から呼ぶ) |
 | `MmmSdk.WinUI.Components.DaysOfWeek` | 月〜日の 7 つのトグルボタンの曜日の選択欄 `WeekdayPicker` で、土は青、日は赤の文字と、土日の文字の色 `WeekdayColors` と、`CalendarDatePicker` のカレンダーで、土曜に青、日曜と祝日に赤の線を日の下に付ける添付プロパティ `CalendarHolidayColoring` |
 | `MmmSdk.WinUI.Components.Errors` | 画面に出すエラー 1 件の状態 (`ErrorState` で、`InfoBar` に結び付ける)・復旧できないエラーの最後の受け皿 (`FatalErrorHandler`) |
-| `MmmSdk.WinUI.Controls` | `TimeInputBox`(時刻の入力欄)・`LinkArea`(押せる領域)・`RefreshButton`(ページの見出しの行の右端に置く、アイコンだけの更新ボタン)・`OverflowRowLayout`(`ItemsRepeater` の要素を 1 行に並べ、収まらない分を隠すレイアウト)・`TreeGridView`(木構造の列と、入力列を持つ表で、固定の列・仮想化に対応) |
+| `MmmSdk.WinUI.Components.Hosting` | WinUI のアプリの起動と終了の骨格 `AppHost`。多重起動の確認・エラーログと `FatalErrorHandler` の用意・Host の組み立て・起動の失敗の報告・終了の順序を持つ |
+| `MmmSdk.WinUI.Controls` | `TimeInputBox`(時刻の入力欄で、空にもできる)・`LinkArea`(押せる領域)・`RefreshButton`(ページの見出しの行の右端に置く、アイコンだけの更新ボタン)・`OverflowRowLayout`(`ItemsRepeater` の要素を 1 行に並べ、収まらない分を隠すレイアウト)・`TreeGridView`(木構造の列と、入力列を持つ表で、固定の列・上に固定する行・仮想化に対応) |
 | `MmmSdk.WinUI.Utilities` | Window の拡張メソッド (前面に出す `SetForeground`・トレイや最小化から戻して前面に出す `BringToFront` (別の仮想デスクトップにあるときは、見ているデスクトップへ移してから出す)・DPI 倍率 `GetDpiScale`・タイトルバー `UseCustomTitleBar`・`UseFixedPresenter`・`ResizeClientDip`・`MoveCentered` など、クラスは `WindowExtensions`)・作業領域に収める計算 (`WindowPlacement`)・標準のメッセージボックス (`NativeMessageBox`)・IME のオン/オフ (`ImeControl`)・`TreeView` の選択を ViewModel と合わせる補助 (`TreeViewExtensions`)・ビジュアルツリーの検索 (`VisualTreeSearch`)・入力した直後に、要素の下へ短く出して消える警告の吹き出し (`WarningBubble`)・複数行の `TextBox` で、キャレットが表示の外に出たらスクロールする (`TextBoxExtensions.KeepCaretVisible`) |
 | `MmmSdk.WinUI` | DI への登録 (`AddMmmSdkWinUI` / `AddMmmSdkTray`) |
 
@@ -110,6 +113,7 @@ JSON ファイルへの保存、アプリ共通の設定ストア、ウィンド
 - Microsoft.Data.Sqlite … `MmmSdk.Db.Sqlite` のみ
 - WebView2 + [xterm.js](https://xtermjs.org/) 6.0.0 / addon-fit 0.11.0 / addon-serialize 0.14.0 を、ターミナル描画と、ページを別のウィンドウへ移すときの画面の引き継ぎに使う。いずれも MIT で、`MmmSdk.WinUI/Components/Terminal/Assets/` に同梱し、ライセンスファイルも同じ場所に置く
 - Microsoft.Extensions.DependencyInjection.Abstractions (DI 登録用の拡張メソッド)
+- Microsoft.Extensions.Hosting … `MmmSdk.WinUI` のみ (`AppHost` が Host を組み立てる)
 - System.Text.Json (ソース生成)で、トリミング・AOT でも動く形にする。`MmmSdk.Core` は `IsTrimmable` / `IsAotCompatible` を有効にして、ビルドが検査する
 
 ## 必要環境
@@ -154,7 +158,7 @@ services.AddMmmSdkWinUI();
 | --- | --- |
 | `AddMmmSdkCore(dataDirectory)` | `IJsonFileStore`・`ISettingsStore`・`IWindowPositionService`・`IPathOpener`・`ISecretStore` を登録する。すべて Singleton で、実装の型ではなくインターフェースで受け取るので、ViewModel のテストでモックに差し替えられる |
 | `AddFeatureService()` | `FeatureService`・`IFeatureStatus` を登録する。Singleton で、機能のオン・オフの管理を行う。ホストが 1 回だけ呼び、`ISettingsStore` を先に登録しておく |
-| `AddMmmSdkTray(options)` | `TrayIconOptions`・`TrayIcon`。`TrayIcon` は Singleton。トレイを使うアプリだけが呼ぶ。`TrayIcon` は `FatalErrorHandler` を受け取るので、アプリが先に `AddSingleton(fatalErrors)` で登録しておく |
+| `AddMmmSdkTray(options)` | `TrayIconOptions`・`TrayIcon`。`TrayIcon` は Singleton。トレイを使うアプリだけが呼ぶ。`TrayIcon` は `FatalErrorHandler` を受け取るので、アプリが先に `AddSingleton(fatalErrors)` で登録しておく。`AppHost` を使うアプリは、`AppHost.Build` が登録する |
 | `AddMmmSdkWinUI()` | `INotificationDialogService`・`Func<NotificationWindow>`(通知ウィンドウを作る処理)・`DialogService`(`IDialogService` と `IDialogHost` が同じインスタンスを返す)・`IFilePickerService`・`IFolderPickerService`・`IImageConverter`・`IClipboardService`・`ISpeechService` は、すべて Singleton で、`NotificationWindow`・`NotificationWindowViewModel` は Transient |
 
 ## 使い方
@@ -227,7 +231,7 @@ var visible = ScreenGeometry.IsVisibleEnough(windowRect, workAreas, 0.5);
 WindowBoundsKeeper.Attach(this, positions, "MainWindow", defaultWidthDip: 1280, defaultHeightDip: 720);
 ```
 
-保存が無い・画面外のときは既定の大きさ (DIP を DPI に合わせる)で出します。位置は、既定では Windows に任せます。`defaultPlacement: DefaultWindowPlacement.PrimaryBottomRight` を渡すと、主モニターの作業領域の右下 (端から 16 DIP)に出します。変更は 1 秒まとめて保存し、最小化・最大化・非表示の間は保存しません。
+大きさは 100% を基準にした論理サイズ (DIP)で覚えるので、倍率の違うモニターへ移しても、同じ見た目の大きさを保ちます。最小の大きさは、`UseFixedPresenter` の `minimumSizeDip` に DIP で渡します。倍率が変わるたびに指定し直されます。保存が無い・画面外のときは既定の大きさ (DIP を DPI に合わせる)で出します。位置は、既定では Windows に任せます。`defaultPlacement: DefaultWindowPlacement.PrimaryBottomRight` を渡すと、主モニターの作業領域の右下 (端から 16 DIP)に出します。変更は 1 秒まとめて保存し、最小化・最大化・非表示の間は保存しません。
 
 ### パスを開く (`IPathOpener` / `PathTarget`)
 
@@ -250,7 +254,10 @@ var kind = PathTarget.Classify(path);   // Empty / Url / Folder / Executable / F
 
 ### 通知ダイアログ (`INotificationDialogService`)
 
-UI スレッドから呼びます。ウィンドウはアプリ内で常に 1 枚で、中は、通知の送り元 (機能)ごとの「節」を並べます。送り元が通知すると、その送り元の節だけが入れ替わり、ほかの送り元の節は残ります。
+UI スレッドから呼びます。ウィンドウはアプリ内で常に 1 枚で、中は、通知の送り元 (機能)ごとの「節」を並べます。送り元が通知すると、その送り元の節だけが入れ替わり、ほかの送り元の節は残ります。  
+節の `OnClosed` は、節が窓から無くなったときに呼ばれます。  
+クリックと、×・Alt+F4 で呼ばれ、同じ送り元の次の通知による入れ替えでは呼ばれません。  
+前の通知の内容を持ち越して次の節に足す送り元が、×で閉じたときに持ち越しを捨てるために使います。
 
 ```csharp
 // 機能の通知は、送り元のキーと並びの値を決めた節で出す。値の小さい順に、上から並ぶ
@@ -348,6 +355,7 @@ var scale = window.GetDpiScale();  // 100% で 1.0。表示の前でも取れる
 
 window.UseCustomTitleBar(titleBarArea, iconPath);                        // アイコン + タイトルバーを自分で描く
 window.UseFixedPresenter(isDialog: true, isResizable: false);            // 最大化・最小化できないウィンドウ
+window.UseFixedPresenter(isDialog: true, isResizable: true, isMaximizable: true);  // 最大化はできて、最小化はできないウィンドウ
 window.ResizeClientDip(360, 440, scale);                                 // 論理サイズ (DIP)と倍率で大きさを決める
 window.MoveCentered(new RectInt32(x, y, width, height));                 // 範囲の中央に置く (作業領域に収める)
 ```
@@ -371,6 +379,7 @@ NativeMessageBox.ShowError("起動できませんでした。", "MyApp");
 
 ```csharp
 // アプリの最初 (Host を作る前)に作って付ける。DI にも登録して、トレイなどの SDK の部品に渡す
+// WinUI のアプリは、下の「アプリの起動と終了」の AppHost が、この作成・AttachTo・DI への登録を行う
 var fatalErrors = new FatalErrorHandler(new ErrorLog(Path.Combine(AppContext.BaseDirectory, "Logs")), "MyApp");
 fatalErrors.AttachTo(this);                       // this は Application
 services.AddSingleton(fatalErrors);
@@ -416,6 +425,39 @@ Error.Clear();                           // 消す
 var guard = new SingleInstanceGuard("MyApp");   // アプリ起動の最初に作って、フィールドで持ち続ける
 if (!guard.IsFirstInstance) { /* すでに起動している。メッセージを出して終了する */ }
 ```
+
+WinUI のアプリは、`AppHost` がこの確認を行います。
+
+### アプリの起動と終了 (`AppHost`)
+
+WinUI のアプリの `App` に、起動と終了の骨格を書き写さずに済みます。`App` に書くのは、DI の登録と、起動の途中でする画面の準備だけです。
+
+```csharp
+public App()
+{
+    _appHost = new AppHost(this, "MyApp", logDirectory);   // 多重起動の確認・エラーログ・未処理の例外の受け皿
+    InitializeComponent();
+    _appHost.Build(ConfigureServices);                     // Host を組み立てる。ConfigureServices の中で AddMmmSdkWinUI() を呼ぶ
+}
+
+protected override async void OnLaunched(LaunchActivatedEventArgs args)
+{
+    await _appHost.LaunchAsync(StartAsync);                // 失敗したら、ログ → ダイアログ → 終了
+}
+
+private async Task StartAsync()
+{
+    await _appHost.StartHostAsync();
+    var services = _appHost.Services;
+    // ここにアプリごとの起動の処理を書く
+}
+
+private Task ExitAsync() => _appHost.ExitAsync(_window);   // 準備 → ウィンドウを閉じる → Host の停止と破棄 → Application.Exit
+```
+
+- `Build` は、時刻・`ErrorLog`・`FatalErrorHandler` を DI に登録し、設定とログの既定は無効にします
+- `ExitAsync` は二重に実行しません。終了の入口が複数あり、Host の停止を待つ間に、別の入口から続けて呼ばれうるためです
+- `Application` を継承する基底クラスにしていません。`App.xaml` の根の要素を変えずに済ませるためです
 
 ### 定期処理の合図 (`ITicker`)
 

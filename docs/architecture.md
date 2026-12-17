@@ -81,11 +81,17 @@ SDK のプロジェクト・フォルダ・Win32 呼び出しの決め方と、�
 - `.Notifications`: NotificationItem
 - `.SingleInstance`: SingleInstanceGuard
 - `.Attachments`: AttachmentStore
+- `.Git`: GitClient・GitRepositoryFinder・GitChangeStamp・GitRepositoryStatus・GitStatusReadResult・GitChangesReadResult・GitCommandResult・GitChange・GitChangeKind
+  - PC の `git.exe` でリポジトリを探して読み、fetch する
+  - 手元のファイルを変える操作と、リモートへ送る操作は持たない
 - `.Shells`: ShellInfo・ShellKind・ShellLocator・ShellCommands・WslPath・WslDistribution (シェルの決定と、シェル別のコマンド作り・パスの変換で、WSL も含む)
 - `.Features` / `.Hosting`: 機能 (プラグイン)がホストへ自分を登録する口と、オン・オフと並び順の管理の `FeatureService`。上の「機能 (プラグイン)がホストへ入る口」。`Json/FeatureJsonContext` は機能の並び順の配列用 (internal)
 - `.Scheduling`: ITicker・Ticker・TickOptions・TickTiming・DayChangeWatcher・MinuteTime (分単位の時刻の計算)
 - `.Logging`: ErrorLog
-- `MmmSdk.Core.Utilities`: Forget・Debouncer・RecentListExtensions・FileSizeFormatter・RememberedDate (選んだ日付を選んだ日の間だけ覚える)
+- `MmmSdk.Core.Utilities`: Forget・Debouncer・RecentListExtensions・FileSizeFormatter・RememberedDate (選んだ日付を選んだ日の間だけ覚える)・ChangeWatermark (差分の読み出しの基準の時刻で、戻して読む時間を持つ)・SeenChanges&lt;TKey&gt; (戻して読んだ行を二重に扱わないための記録)
+  - 「前回より後に更新された行だけを読む」処理は、基準の管理を自分で書かず、この 2 つを使う
+  - 戻す時間は、使う側が決めて渡す
+    - 理由: 確認の間隔と、書き込みが確定するまでの長さが処理ごとに違うため
 
 ### MmmSdk.WinUI
 - `MmmSdk.WinUI.Components.Notifications`: 通知ダイアログの Window・ViewModel・サービス
@@ -102,10 +108,20 @@ SDK のプロジェクト・フォルダ・Win32 呼び出しの決め方と、�
   - 日の数字の文字の色は変えない。日の数字は内部の描画で、日ごとに色を変えられないため
   - 日ごとに指定できる `SetDensityColors` の線を使う
 - `.Errors`: ErrorState・FatalErrorHandler
+- `.Hosting`: AppHost は、WinUI のアプリの起動と終了の骨格。`MmmTool`・`MmmBatch`・`MmmToolAdmin` が共有する
+  - 持つもの: 多重起動の確認・エラーログと `FatalErrorHandler` の用意・Host の組み立て・起動の失敗の報告 (`LaunchAsync`)・終了の順序
+  - Host の組み立ては、設定とログの既定を無効にする。時刻・エラーログ・`FatalErrorHandler` もここで登録する。
+  - 終了の順序は、準備 → 開いているウィンドウを閉じる → Host の停止と破棄 → `Application.Exit`。
+  - アプリの `App` に書くのは、DI の登録と、起動の途中でする画面の準備だけ。
+  - `App` の基底クラスにしない (`App.xaml` の根の要素を変えずに済ませるため)
+  - 終了は二重に実行しない
+    - 理由: 終了の入口が複数あり、Host の停止を待つ間は UI スレッドが空いて、別の入口から続けて呼ばれうる。破棄済みの Host を触らないため。
+  - `Build` に渡す登録の中で、`AddMmmSdkWinUI` を呼んでおく (終了で `IDialogHost` を使うため)
 - `.WebViews`: WebView2Setup (WebView2 を、保存先を指定して初期化する部品で、TerminalControl など、WebView2 を使う部品が共有する)
 - `.Terminal`: ITerminalSession・PseudoConsoleSession・TerminalControl・TerminalOutputWatcher・PseudoConsole。xterm.js のアセットは `Components/Terminal/Assets/` にあり、csproj が参照するアプリの出力フォルダーへ配る。PseudoConsole は ConPTY にプロセスをつないで起動する。UI は持たないが、Core は Windows に依存しないので WinUI 側に置く
 - `.Pages`: 機能 (プラグイン)がサイドバーのページと設定の部品を登録する口で、上の「機能 (プラグイン)がホストへ入る口」と同じもの。`IBusyCursor` は、ウィンドウ全体のマウスカーソルを砂時計にする口で、`NavigationHost`(サイドバーとページの全体)が、その状態に合わせてカーソルを変える。サイドバーを押した直後は、マウスがページの外にあるため、ページだけでは変えない。`RunAsync` は、砂時計を描かせてから、UI スレッドで長く動く処理を始める。サイドバーの移動の履歴は `NavigationHostViewModel` が持ち、`NavigationHistoryButtons` (タイトルバーに置く「戻る」「進む」)と Alt+←・Alt+→ で使う。ショートカットはボタンに持たせ、キーフックは使わない。アプリが前面のときだけ効けばよいため。`INavigationService` は、機能が、サイドバーの指定のページ (`Open<TPage>()`)を開いてもらう口で、通知のクリックなど、ページの外から使う。ホストのウィンドウを前面に出すのは、ホストアプリが `ShowRequested` を受けて行う。トレイへ隠れていても見せるため、ページを開くたびに知らせる。そのため、機能がホストのウィンドウを知らなくて済む。ページが機能のオフなどで項目に無いときは、何もせず false を返す
-  - サイドバーの印: `INavigationService.SetBadge<TPage>(bool)` は、サイドバーの指定のページの項目の右端に、知らせの丸を出し入れする口。ページを開いていない間に、見てほしいことが起きたことを知らせる。選ばれている項目と、別のウィンドウに外している項目には出さない。標準の点のバッジ `InfoBadge` は小さくて気づきにくいため使わない。印の状態は、機能がオフの間も項目が持つ。
+  - サイドバーの印: `INavigationService.SetBadge<TPage>(bool)` は、サイドバーの指定のページの項目の右端に、知らせの丸を出し入れする口。ページを開いていない間に、見てほしいことが起きたことを知らせる。選ばれている項目と、別のウィンドウに外している項目には出さない。印は標準の `InfoBadge` に入れ、直径 12 にして色を注意色にする。標準の点は直径 6 前後で気づきにくいため。標準の枠が、広い幅では右端に、アイコンだけの幅ではアイコンの角に置く。印の状態は、機能がオフの間も項目が持つ。
+  - サイドバーの幅: `NavigationHostViewModel.IsPaneOpen` が、文字つきの幅とアイコンだけの幅を切り替える。切り替えるボタンは、タイトルバーの左端に置く `NavigationPaneToggleButton`。戻る・進むの `NavigationHistoryButtons` と同じく、ウィンドウが `Bind` で ViewModel を渡す。`NavigationView` の標準の三本線のボタンは、サイドバーの項目のアイコンと形が似て見間違えるため使わない。状態は、設定ストアの `Navigation.IsPaneOpen` (真偽、無ければ true)に保存して、次の起動で戻す。アイコンだけのときは、各項目 (`NavigationItem.IsCompact`)が、文字と外すボタンを隠し、項目名をツールチップに出す。アイコンと知らせの丸は、項目の根の `NavigationViewItem` の `Icon` と `InfoBadge` に入れ、標準の枠に置かせる。完全に隠す段は持たない。サイドバーが機能への唯一の入口で、隠すと、今の場所もほかの機能への行き方も見えなくなるため。
 - `.TextLinks`: LinkedText。`TextBlock` の添付プロパティ `Text` に文章を渡すと、URL を `Hyperlink` にして並べる。リンクを押すと、`LinkCommand` に URL を渡す。開く処理と失敗の表示は、受け取る側が持つ。`NavigateUri` は使わない。開けなかったときの表示を、アプリが決めるため。強調色の地の上などでは、`LinkForeground` で色を渡す
 - `.Tray`: TrayIcon・TrayIconOptions・ITrayMenuSource・TrayMenuItem・`AddTrayMenuSource`。`TrayMenuRenderer` は internal。DI 登録は `AddMmmSdkWinUI` と同じ `SdkWinUIServiceCollectionExtensions` の `AddMmmSdkTray`
 - `MmmSdk.WinUI.Controls`: AppStyles.xaml・TimeInputBox・LinkArea・RefreshButton・OverflowRowLayout・TreeGridView (TreeGridView は ITreeGridRow・TreeGridColumn・TreeGridRowEventArgs・TreeGridRowPresenter (表の中の部品)と一組)

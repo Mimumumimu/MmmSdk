@@ -66,18 +66,58 @@
             </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
         <StackPanel Orientation="Horizontal" Spacing="2">
-            <TextBox
-                x:Name="HourBox"
-                AutomationProperties.Name="時"
-                Style="{StaticResource SegmentBoxStyle}" />
+            <!-- 時。空のときは、薄いハイフン 2 つを重ねる (押せないように、ヒットテストから外す) -->
+            <Grid>
+                <TextBox
+                    x:Name="HourBox"
+                    AutomationProperties.Name="時"
+                    Style="{StaticResource SegmentBoxStyle}" />
+                <TextBlock
+                    x:Name="HourPlaceholder"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Foreground="{ThemeResource TextFillColorDisabledBrush}"
+                    IsHitTestVisible="False"
+                    Text="--"
+                    Visibility="Collapsed" />
+            </Grid>
             <TextBlock
                 VerticalAlignment="Center"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 Text=":" />
-            <TextBox
-                x:Name="MinuteBox"
-                AutomationProperties.Name="分"
-                Style="{StaticResource SegmentBoxStyle}" />
+            <Grid>
+                <TextBox
+                    x:Name="MinuteBox"
+                    AutomationProperties.Name="分"
+                    Style="{StaticResource SegmentBoxStyle}" />
+                <TextBlock
+                    x:Name="MinutePlaceholder"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Foreground="{ThemeResource TextFillColorDisabledBrush}"
+                    IsHitTestVisible="False"
+                    Text="--"
+                    Visibility="Collapsed" />
+            </Grid>
+
+            <!-- 時刻をクリアするボタン。AllowEmpty のときだけ場所を取り、フォーカス中かポインタ上のときだけ見せる。枠の幅は、見せ消しで変えない -->
+            <Button
+                x:Name="ClearButton"
+                Width="20"
+                Height="20"
+                Margin="4,0,-8,0"
+                Padding="0"
+                VerticalAlignment="Center"
+                AutomationProperties.Name="時刻をクリア"
+                Background="Transparent"
+                BorderThickness="0"
+                Click="OnClearClick"
+                IsTabStop="False"
+                Opacity="0"
+                ToolTipService.ToolTip="時刻をクリア"
+                Visibility="Collapsed">
+                <FontIcon FontSize="9" Glyph="&#xE711;" />
+            </Button>
         </StackPanel>
 
         <!-- フォーカス中の下線 -->
