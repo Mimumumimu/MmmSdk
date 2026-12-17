@@ -579,6 +579,13 @@ public sealed partial class TreeGridView : UserControl
     /// </remarks>
     public void RefreshColumnWidths()
     {
+        // ドラッグ中に見出しを作り直すと、つまんでいるつまみが無くなる
+        if (_resizingColumn is not null)
+        {
+            ApplyWidthsWhileResizing();
+            return;
+        }
+
         ContentGrid.Width = _visibleColumns.Sum(c => c.Width);
         RebuildHeader();
         foreach (var presenter in _presenters)
@@ -771,6 +778,12 @@ public sealed partial class TreeGridView : UserControl
             }
             Grid.SetColumn(cell, i);
             grid.Children.Add(cell);
+            if (columns[i].IsResizable)
+            {
+                var grip = CreateColumnGrip(columns[i]);
+                Grid.SetColumn(grip, i);
+                grid.Children.Add(grip);
+            }
         }
         return grid;
     }

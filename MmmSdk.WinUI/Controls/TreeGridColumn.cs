@@ -24,6 +24,13 @@ public sealed class TreeGridColumn
     /// <summary>列の幅</summary>
     public double Width { get; set; } = 100;
 
+    /// <summary>利用者がドラッグで幅を変えられるか</summary>
+    /// <remarks>
+    /// true の列は見出しの右端をドラッグして幅を変えられる。
+    /// 変えた幅は <see cref="Width"/> に入り、<see cref="TreeGridView.ColumnResized"/> で知らせる。
+    /// </remarks>
+    public bool IsResizable { get; set; }
+
     /// <summary>見出しに文字ではなく出す部品を作る関数</summary>
     /// <remarks>
     /// null なら、<see cref="Header"/> の文字を出す。

@@ -73,6 +73,14 @@
             <Setter Property="Margin" Value="8,0" />
         </Style>
 
+        <!-- 幅を変えられる列の境目の線 -->
+        <Style x:Key="ResizeLineStyle" TargetType="Border">
+            <Setter Property="Width" Value="1" />
+            <Setter Property="Margin" Value="0,6" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="Background" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
+        </Style>
+
         <!-- 開閉ボタン (枠・背景の無い小さなボタン) -->
         <Style x:Key="ToggleButtonStyle" TargetType="Button">
             <Setter Property="Width" Value="22" />
